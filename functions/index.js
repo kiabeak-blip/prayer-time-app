@@ -25,8 +25,14 @@ admin.initializeApp();
 const ANTHROPIC_API_KEY = defineSecret("ANTHROPIC_API_KEY");
 
 // Must match the app's AdminService._docId (Dart Uri.encodeComponent of the
-// lowercased email — equivalent to JS encodeURIComponent for email chars).
-const emailToDocId = (email) => encodeURIComponent(email.toLowerCase());
+// lowercased email. NOTE: the app writes admin docs via the Firestore REST API
+// with the email URL-encoded in the path, which the REST endpoint DECODES — so
+// the stored doc id is the plain lowercased email. We check both the decoded
+// and the literal-encoded forms (and fall back to matching the `email` field).
+const emailDocIdCandidates = (email) => {
+  const lower = email.toLowerCase();
+  return [lower, encodeURIComponent(lower)];
+};
 
 exports.extractTimetable = onRequest(
   {
@@ -63,14 +69,28 @@ exports.extractTimetable = onRequest(
       return;
     }
 
-    // 2. Confirm the caller is an approved admin.
+    // 2. Confirm the caller is an approved admin. Try both doc-id encodings,
+    //    then fall back to matching the `email` field, so we're robust to how
+    //    the app happened to store the admin record.
     try {
-      const snap = await admin
-        .firestore()
-        .collection("admins")
-        .doc(emailToDocId(email))
-        .get();
-      if (!snap.exists) {
+      const db = admin.firestore();
+      let isApproved = false;
+      for (const id of emailDocIdCandidates(email)) {
+        const snap = await db.collection("admins").doc(id).get();
+        if (snap.exists) {
+          isApproved = true;
+          break;
+        }
+      }
+      if (!isApproved) {
+        const q = await db
+          .collection("admins")
+          .where("email", "==", email)
+          .limit(1)
+          .get();
+        isApproved = !q.empty;
+      }
+      if (!isApproved) {
         res.status(403).json({ error: "Not an approved admin" });
         return;
       }
