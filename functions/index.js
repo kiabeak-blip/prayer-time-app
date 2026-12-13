@@ -122,7 +122,7 @@ exports.extractTimetable = onRequest(
       const upstream = await fetch("https://api.anthropic.com/v1/messages", {
         method: "POST",
         headers: {
-          "x-api-key": ANTHROPIC_API_KEY.value(),
+          "x-api-key": ANTHROPIC_API_KEY.value().trim(),
           "anthropic-version": "2023-06-01",
           "anthropic-beta": "pdfs-2024-09-25",
           "content-type": "application/json",
