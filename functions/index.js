@@ -142,9 +142,20 @@ exports.extractTimetable = onRequest(
       });
 
       const text = await upstream.text();
-      // Pass Anthropic's status + body straight through so the app's existing
-      // error handling and content parsing keep working unchanged.
-      res.status(upstream.status).set("content-type", "application/json").send(text);
+      // On success, normalize to {content:[{type:"text",text}]} so the app's
+      // `content.first['text'] as String` never hits a null (some models put
+      // the text block elsewhere or add other blocks). Errors pass through.
+      if (upstream.ok) {
+        let out = text;
+        try {
+          const parsed = JSON.parse(text);
+          const block = (parsed.content || []).find((b) => typeof b.text === "string");
+          out = JSON.stringify({ content: [{ type: "text", text: block ? block.text : "" }] });
+        } catch (_) { /* keep raw body */ }
+        res.status(200).set("content-type", "application/json").send(out);
+      } else {
+        res.status(upstream.status).set("content-type", "application/json").send(text);
+      }
     } catch (e) {
       logger.error("Anthropic request failed", e);
       res.status(502).json({ error: "Upstream request failed: " + e.message });
