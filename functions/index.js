@@ -142,7 +142,6 @@ exports.extractTimetable = onRequest(
       });
 
       const text = await upstream.text();
-      logger.info("ANTHROPIC_RAW", { status: upstream.status, body: text.slice(0, 1200) });
       // On success, normalize to {content:[{type:"text",text}]} so the app's
       // `content.first['text'] as String` never hits a null (some models put
       // the text block elsewhere or add other blocks). Errors pass through.
